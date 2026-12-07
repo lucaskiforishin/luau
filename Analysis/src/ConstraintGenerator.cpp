@@ -296,6 +296,40 @@ TypeId findSetmetatableTargetOf(TypeId target)
     return target;
 }
 
+bool hasInheritedPublicMethod(TypeId parentTy, const Name& methodName)
+{
+    TypeId current = follow(parentTy);
+
+    while (const ExternType* parent = get<ExternType>(current))
+    {
+        // Public instance methods are read-only properties, and
+        // Public instance fields are read-write properties.
+        // Not very nice!
+        auto it = parent->props.find(methodName);
+        if (it != parent->props.end())
+            return it->second.isReadOnly();
+
+        // Metamethods are stored separately in the instance metatable.
+        if (parent->metatable)
+        {
+            TypeId metatableTy = follow(*parent->metatable);
+            if (const TableType* metatable = get<TableType>(metatableTy))
+            {
+                auto it = metatable->props.find(methodName);
+                if (it != metatable->props.end())
+                    return it->second.isReadOnly();
+            }
+        }
+
+        if (!parent->parent)
+            break;
+
+        current = follow(*parent->parent);
+    }
+
+    return false;
+}
+
 } // namespace
 
 ConstraintGenerator::ConstraintGenerator(
@@ -2759,6 +2793,25 @@ ControlFlow ConstraintGenerator::visit(const ScopePtr& scope, AstStatClass* stat
                     }
 
                     auto functionType = follow(*entry);
+                    
+                    AstAttr* overrideAttribute = method.function->getAttribute(AstAttr::Type::Override);
+                    if (overrideAttribute && superTy)
+                    {
+                        TypeId parentTy = follow(*superTy);
+
+                        // Avoid cascading errors when the superclass itself is invalid.
+                        if (!is<ErrorType>(parentTy) &&
+                            !hasInheritedPublicMethod(parentTy, Name{method.functionName.value}))
+                        {
+                            reportError(
+                                overrideAttribute->location,
+                                MissingInheritedMethodToOverride{
+                                    method.functionName.value,
+                                    className
+                                }
+                            );
+                        }
+                    }
 
                     // TODO: This might have strange behavior if you ever
                     // copy a method.

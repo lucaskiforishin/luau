@@ -1581,4 +1581,40 @@ end
     )"));
 }
 
+TEST_CASE_FIXTURE(ClassesFixture, "class_method_override")
+{
+    LUAU_REQUIRE_NO_ERRORS(check(R"(
+open class Foo
+    function f(self) end
+end
+
+class Bar extends Foo
+    @override
+    function f(self) end
+end
+    )"));
+}
+
+TEST_CASE_FIXTURE(ClassesFixture, "class_method_override_missing_inherited_method")
+{
+    CheckResult result = check(R"(
+open class Foo
+end
+
+class Bar extends Foo
+    @override
+    function f(self) end
+end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+
+    auto* err = get<MissingInheritedMethodToOverride>(result.errors[0]);
+    REQUIRE(err);
+    CHECK(err->method == "f");
+    CHECK(err->className == "Bar");
+    const Location expectedLocation{Position{5, 4}, 9};
+    CHECK(result.errors[0].location == expectedLocation);
+}
+
 TEST_SUITE_END();

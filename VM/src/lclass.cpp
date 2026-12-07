@@ -332,9 +332,35 @@ LuauClass* luaR_inheritclass(lua_State* L, const LuauClass* child, LuauClass* pa
     return newClass;
 }
 
-void luaR_addpublicstaticmember(lua_State* L, LuauClass* classobject, TString* name, TValue* value)
+void luaR_addpublicstaticmember(lua_State* L, LuauClass* classobject, TString* name, TValue* value, bool override)
 {
     LUAU_ASSERT(classobject->staticmembers != nullptr);
+
+    if (override)
+    {
+        bool overridesPublicMethod = false;
+        if (classobject->super)
+        {
+            const TValue* parentOffset = luaH_getstr(classobject->super->memberstooffset, name);
+            if (ttisnumber(parentOffset))
+            {
+                uint32_t parentOffsetInt = uint32_t(nvalue(parentOffset));
+                overridesPublicMethod =
+                    parentOffsetInt >= classobject->super->numberofinstancemembers &&
+                    parentOffsetInt < luaR_offsettomemberlength(classobject->super);
+            }
+        }
+        if (!overridesPublicMethod)
+        {
+            luaG_runerror(
+                L,
+                "Class '%s' has no inherited method named '%s' to override",
+                getstr(classobject->name),
+                getstr(name)
+            );
+        }
+    }
+
     const TValue* offset = luaH_getstr(classobject->memberstooffset, name);
     const uint32_t offsetint = uint32_t(nvalue(offset));
     LUAU_ASSERT(offsetint >= classobject->numberofinstancemembers && offsetint < classobject->numberofmembers);

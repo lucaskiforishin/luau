@@ -668,6 +668,14 @@ struct MissingConstructor
     bool operator==(const MissingConstructor& rhs) const;
 };
 
+struct MissingInheritedMethodToOverride
+{
+    Name method;
+    Name className;
+
+    bool operator==(const MissingInheritedMethodToOverride& rhs) const;
+};
+
 struct NotIterable
 {
     TypeId ty;
@@ -746,6 +754,7 @@ using TypeErrorData = Variant<
     IncompatibleClassMethodOverride,
     IllegalClassPropertyOverride,
     MissingConstructor,
+    MissingInheritedMethodToOverride,
     NotIterable>;
 
 struct TypeErrorSummary

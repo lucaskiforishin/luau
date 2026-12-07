@@ -336,6 +336,8 @@ static void errorToString(std::ostream& stream, const T& err)
                << ", superName = " << err.superName << " }";
     else if constexpr (std::is_same_v<T, MissingConstructor>)
         stream << "MissingConstructor { className = " << err.className << ", superName = " << err.superName << " }";
+    else if constexpr (std::is_same_v<T, MissingInheritedMethodToOverride>)
+        stream << "MissingInheritedMethodToOverride { method = " << err.method << ", className = " << err.className << " }";
     else if constexpr (std::is_same_v<T, NotIterable>)
         stream << "NotIterable { " << toString(err.ty) << " }";
     else

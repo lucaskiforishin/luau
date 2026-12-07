@@ -4738,6 +4738,115 @@ TEST_CASE_FIXTURE(Fixture, "class_recovery_attribute_without_method")
     CHECK(local->vars.data[0]->name == "a");
 }
 
+TEST_CASE_FIXTURE(Fixture, "class_method_override_attribute")
+{
+    ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};
+
+    ParseResult result = tryParse(R"(
+        open class Animal
+            public function speak(self) end
+        end
+
+        class Dog extends Animal
+            @override
+            public function speak(self) end
+        end
+    )");
+
+    REQUIRE(result.errors.empty());
+    REQUIRE_EQ(2, result.root->body.size);
+
+    const AstStatClass* animal = result.root->body.data[0]->as<AstStatClass>();
+    REQUIRE(animal);
+
+    const AstStatClass* dog = result.root->body.data[1]->as<AstStatClass>();
+    REQUIRE(dog);
+    REQUIRE_EQ(1, dog->members.size);
+
+    auto method = dog->members.data[0].get_if<AstClassMethod>();
+    REQUIRE(method);
+    CHECK(method->function->hasAttribute(AstAttr::Type::Override));
+}
+
+TEST_CASE_FIXTURE(Fixture, "override_attribute_invalid_on_regular_function")
+{
+    ParseResult result = tryParse(R"(
+        @override
+        function regular(self) end
+    )");
+
+    REQUIRE_EQ(1, result.errors.size());
+    CHECK_EQ(result.errors[0].getMessage(), "Invalid attribute '@override'");
+}
+
+TEST_CASE_FIXTURE(Fixture, "override_attribute_invalid_on_private_method")
+{
+    ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};
+
+    ParseResult result = tryParse(R"(
+        class Point
+            @override
+            private function _helper(self) end
+        end
+    )");
+
+    REQUIRE_EQ(1, result.errors.size());
+    CHECK_EQ(result.errors[0].getMessage(), "Cannot use @override on private methods");
+}
+
+TEST_CASE_FIXTURE(Fixture, "override_attribute_invalid_on_constructor")
+{
+    ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};
+
+    ParseResult result = tryParse(R"(
+        class Point
+            @override
+            function __init(self) end
+        end
+    )");
+
+    REQUIRE_EQ(1, result.errors.size());
+    CHECK_EQ(result.errors[0].getMessage(), "Cannot use @override on __init");
+}
+
+TEST_CASE_FIXTURE(Fixture, "override_attribute_invalid_on_comparison_metamethods")
+{
+    ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};
+
+    ParseResult result = tryParse(R"(
+        class Point
+            @override
+            function __eq(self, other) end
+
+            @override
+            function __lt(self, other) end
+
+            @override
+            function __le(self, other) end
+        end
+    )");
+
+    REQUIRE_EQ(3, result.errors.size());
+    CHECK_EQ(result.errors[0].getMessage(), "Cannot use @override on comparison metamethods");
+    CHECK_EQ(result.errors[1].getMessage(), "Cannot use @override on comparison metamethods");
+    CHECK_EQ(result.errors[2].getMessage(), "Cannot use @override on comparison metamethods");
+}
+
+TEST_CASE_FIXTURE(Fixture, "override_attribute_invalid_on_class_without_superclass")
+{
+    ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};
+
+    ParseResult result = tryParse(R"(
+        class Base
+            @override
+            function f(self) end
+        end
+    )");
+
+    REQUIRE_EQ(1, result.errors.size());
+    CHECK_EQ(result.errors[0].getMessage(), "Cannot use @override on methods in a class without a superclass");
+}
+
 TEST_CASE_FIXTURE(Fixture, "class_private_field_access")
 {
     ScopedFastFlag _{FFlag::DebugLuauUserDefinedClasses, true};

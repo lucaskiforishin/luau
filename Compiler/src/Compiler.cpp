@@ -1963,7 +1963,10 @@ struct Compiler
                             int methodNameCid = bytecode.addConstantString(sref(method.functionName));
                             checkConstant(methodNameCid, method.function->location);
                             shape.methodNames.emplace_back(methodNameCid);
-                            bytecode.emitABC(LOP_NEWCLASSMEMBER, dest, LuauClassMemberVisibility::LCMV_PUBLIC, temp);
+                            uint8_t memberFlags = uint8_t(LuauClassMemberVisibility::LCMV_PUBLIC);
+                            if (method.function->hasAttribute(AstAttr::Type::Override))
+                                memberFlags |= uint8_t(LuauClassMemberFlag::LCMF_OVERRIDE);
+                            bytecode.emitABC(LOP_NEWCLASSMEMBER, dest, memberFlags, temp);
                             bytecode.emitAux(methodNameCid);
                         }
                         break;

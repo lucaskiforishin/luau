@@ -34,7 +34,7 @@ LUAI_FUNC LuauClass* luaR_inheritclass(lua_State* L, const LuauClass* child, Lua
 /**
  * Add a new public static class member to `classobject` named `name` and with value `value`.
  */
-LUAI_FUNC void luaR_addpublicstaticmember(lua_State* L, LuauClass* classobject, TString* name, TValue* value);
+LUAI_FUNC void luaR_addpublicstaticmember(lua_State* L, LuauClass* classobject, TString* name, TValue* value, bool override);
 
 /**
  * Add a new private static class member to `classobject` at the specified private index and with value `value`.

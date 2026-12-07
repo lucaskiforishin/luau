@@ -1857,8 +1857,13 @@ void BytecodeBuilder::validateInstructions() const
         {
             LUAU_ASSERT(FFlag::DebugLuauUserDefinedClasses);
             VREG(LUAU_INSN_A(insn));
-            LuauClassMemberVisibility visibility = LuauClassMemberVisibility(LUAU_INSN_B(insn));
-            LUAU_ASSERT(visibility == LuauClassMemberVisibility::LCMV_PUBLIC || visibility == LuauClassMemberVisibility::LCMV_PRIVATE);
+            uint8_t memberflags = LUAU_INSN_B(insn);
+            LuauClassMemberVisibility visibility = LuauClassMemberVisibility(memberflags & 1);
+            LUAU_ASSERT((memberflags & ~(1 | LuauClassMemberFlag::LCMF_OVERRIDE)) == 0);
+            LUAU_ASSERT(
+                !(memberflags & LuauClassMemberFlag::LCMF_OVERRIDE) ||
+                visibility == LuauClassMemberVisibility::LCMV_PUBLIC
+            );
             VREG(LUAU_INSN_C(insn));
             if (visibility == LuauClassMemberVisibility::LCMV_PUBLIC)
                 VCONST(insns[i + 1], String);
@@ -2915,19 +2920,27 @@ void BytecodeBuilder::dumpInstruction(const uint32_t* code, std::string& result,
         break;
 
     case LOP_NEWCLASSMEMBER:
+    {
         LUAU_ASSERT(FFlag::DebugLuauUserDefinedClasses);
 
-        if (LuauClassMemberVisibility(LUAU_INSN_B(insn)) == LuauClassMemberVisibility::LCMV_PRIVATE)
+        uint8_t memberflags = LUAU_INSN_B(insn);
+        LuauClassMemberVisibility visibility = LuauClassMemberVisibility(memberflags & 1);
+        bool override = (memberflags & LuauClassMemberFlag::LCMF_OVERRIDE) != 0;
+
+        if (visibility == LuauClassMemberVisibility::LCMV_PRIVATE)
             formatAppend(result, "NEWCLASSMEMBER R%d R%d %d [private]\n", LUAU_INSN_A(insn), LUAU_INSN_C(insn), LUAU_INSN_AUX_A(*code));
         else
         {
             formatAppend(result, "NEWCLASSMEMBER R%d R%d [public] [", LUAU_INSN_A(insn), LUAU_INSN_C(insn));
+            if (override)
+                result.append("override] [");
             dumpConstant(result, *code, false);
             result.append("]\n");
         }
 
         code++;
         break;
+    }
 
     case LOP_CMPPROTO:
         formatAppend(result, "CMPPROTO R%d #%d L%d\n", LUAU_INSN_A(insn), *code++, targetLabel);

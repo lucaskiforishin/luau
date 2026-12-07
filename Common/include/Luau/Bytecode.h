@@ -778,11 +778,19 @@ enum LuauCaptureType
 };
 
 // Class member visibility, used in LOP_NEWCLASSMEMBER
-// Encoded in the bottom bit of B; the upper 7 bits are reserved and must be 0
+// Encoded in the bottom bit of B
+// If additional visibility levels (such as protected) are added, encoding will need to be revisited.
 enum LuauClassMemberVisibility 
 {
     LCMV_PUBLIC = 0,
     LCMV_PRIVATE = 1,
+};
+
+// Class member flag, used in LOP_NEWCLASSMEMBER
+// Encoded in B alongside visibility
+enum LuauClassMemberFlag
+{
+    LCMF_OVERRIDE = 1 << 1,
 };
 
 // Proto flag bitmask, stored in Proto::flags

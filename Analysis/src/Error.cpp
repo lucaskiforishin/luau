@@ -1077,6 +1077,11 @@ struct ErrorConverter
         return "'" + e.className + "' inherits a constructor from '" + e.superName + "', so it needs to define one too";
     }
 
+    std::string operator()(const MissingInheritedMethodToOverride& e) const
+    {
+        return "Class '" + e.className + "' has no inherited method named '" + e.method + "' to override";
+    }
+
     std::string operator()(const NotIterable& e) const
     {
         return "`" + toString(e.ty) + "` is not iterable";
@@ -1331,6 +1336,11 @@ bool IllegalClassPropertyOverride::operator==(const IllegalClassPropertyOverride
 bool MissingConstructor::operator==(const MissingConstructor& rhs) const
 {
     return className == rhs.className && superName == rhs.superName;
+}
+
+bool MissingInheritedMethodToOverride::operator==(const MissingInheritedMethodToOverride& rhs) const
+{
+    return method == rhs.method && className == rhs.className;
 }
 
 bool NotIterable::operator==(const NotIterable& rhs) const
@@ -1840,6 +1850,9 @@ void copyError(T& e, TypeArena& destArena, CloneState& cloneState)
     {
     }
     else if constexpr (std::is_same_v<T, MissingConstructor>)
+    {
+    }
+    else if constexpr (std::is_same_v<T, MissingInheritedMethodToOverride>)
     {
     }
     else if constexpr (std::is_same_v<T, NotIterable>)

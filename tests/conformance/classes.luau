@@ -1873,4 +1873,26 @@ expectpass("private access in extends clause", function()
     assert(typeof(Mipha) == "class")
 end)
 
+expectpass("@override with inherited method", function()
+    local open class Foo
+        function A(self) end
+    end
+
+    local class Bar extends Foo
+        @override
+        function A(self) end
+    end
+end)
+
+expectfail("@override without inherited method", "no inherited method", function()
+    local open class Foo
+        function receive(self) end
+    end
+
+    local class Bar extends Foo
+        @override
+        function recieve(self) end
+    end
+end)
+
 return 'OK'

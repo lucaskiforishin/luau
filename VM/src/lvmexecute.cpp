@@ -3693,17 +3693,20 @@ reentry:
                 VM_CASE_INSTRUCTION insn = *pc++;
                 uint32_t aux = *pc++;
                 VM_CASE_STKID ra = VM_REG(LUAU_INSN_A(insn));
-                uint8_t visibility = LuauClassMemberVisibility(LUAU_INSN_B(insn));
+                uint8_t memberflags = LUAU_INSN_B(insn);
+                LuauClassMemberVisibility visibility = LuauClassMemberVisibility(memberflags & 1);
+                bool override = (memberflags & LuauClassMemberFlag::LCMF_OVERRIDE) != 0;
                 LUAU_ASSERT(visibility == LuauClassMemberVisibility::LCMV_PUBLIC || visibility == LuauClassMemberVisibility::LCMV_PRIVATE);
                 VM_CASE_STKID rc = VM_REG(LUAU_INSN_C(insn));
                 VM_PROTECT_PC();
                 if (visibility == LuauClassMemberVisibility::LCMV_PUBLIC)
                 {
                     TValue* membername = VM_KV(aux);
-                    luaR_addpublicstaticmember(L, classvalue(ra), tsvalue(membername), rc);
+                    luaR_addpublicstaticmember(L, classvalue(ra), tsvalue(membername), rc, override);
                 }
                 else
                 {
+                    LUAU_ASSERT(!override);
                     uint8_t pindex = LUAU_INSN_AUX_A(aux);
                     luaR_addprivatestaticmember(L, classvalue(ra), pindex, rc);
                 }

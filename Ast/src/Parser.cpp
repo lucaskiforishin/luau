@@ -102,6 +102,11 @@ AttributeEntry kAttributeEntries[] = {
     {nullptr, AstAttr::Type::Checked, {}}
 };
 
+AttributeEntry kClassMethodAttributeEntries[] = {
+    {"override", AstAttr::Type::Override, {}},
+    {nullptr, AstAttr::Type::Checked, {}}
+};
+
 std::pair<AttributeEntry, Luau::FValue<bool>&> kDebugAttributeEntries[] = {
     {{"debugnoinline", AstAttr::Type::DebugNoinline, {}}, FFlag::DebugLuauNoInline},
 };
@@ -1107,6 +1112,19 @@ std::optional<AstAttr::Type> Parser::validateAttribute(
         }
     }
 
+    if (context == AttributeContext::ClassMethod)
+    {
+        for (int i = 0; kClassMethodAttributeEntries[i].name; ++i)
+        {
+            if (strcmp(attributeName, kClassMethodAttributeEntries[i].name) == 0)
+            {
+                type = kClassMethodAttributeEntries[i].type;
+                argsValidator = kClassMethodAttributeEntries[i].argsValidator;
+                break;
+            }
+        }
+    }
+
     for (const auto& [attributeEntry, fflagBool] : kDebugAttributeEntries)
     {
         if (fflagBool && strcmp(attributeName, attributeEntry.name) == 0)
@@ -1878,6 +1896,45 @@ LUAU_NOINLINE AstStat* Parser::parseClassStat(const Location& start, AstStatClas
                     report(name.location, "Classes cannot define '%s' as a metamethod", name.name.value);
                 else if (kAllowedMetamethods.count(name.name.value) == 0)
                     report(name.location, "Cannot use '%s' as a method name: names starting with '__' are reserved", name.name.value);
+            }
+
+            bool invalidOverride = false;
+            if (body->hasAttribute(AstAttr::Type::Override))
+            {
+                Location overrideLocation = attributeLocation.value_or(name.location);
+                if (*access == AstClassAccess::Private)
+                {
+                    report(overrideLocation, "Cannot use @override on private methods");
+                    invalidOverride = true;
+                }
+                else if (name.name == "__init")
+                {
+                    report(overrideLocation, "Cannot use @override on __init");
+                    invalidOverride = true;
+                }
+                else if (name.name == "__eq" || name.name == "__lt" || name.name == "__le")
+                {
+                    report(overrideLocation, "Cannot use @override on comparison metamethods");
+                    invalidOverride = true;
+                }
+                else if (!super)
+                {
+                    report(overrideLocation, "Cannot use @override on methods in a class without a superclass");
+                    invalidOverride = true;
+                }
+            }
+            // If there is a syntax error with @override, remove the attribute to not create additional type errors
+            if (invalidOverride)
+            {
+                TempVector<AstAttr*> validAttributes(scratchAttr);
+
+                for (AstAttr* attr : body->attributes)
+                {
+                    if (attr->type != AstAttr::Type::Override)
+                        validAttributes.push_back(attr);
+                }
+
+                body->attributes = copy(validAttributes);
             }
 
             if (classMemberNamespace.contains(name.name))
