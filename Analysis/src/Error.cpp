@@ -1079,7 +1079,7 @@ struct ErrorConverter
 
     std::string operator()(const MissingInheritedMethodToOverride& e) const
     {
-        return "Class '" + e.className + "' has no inherited method named '" + e.method + "' to override";
+        return "Method '" + e.method + "' on class '" + e.className + "' does not override an inherited method";
     }
 
     std::string operator()(const NotIterable& e) const

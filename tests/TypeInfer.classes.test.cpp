@@ -1599,11 +1599,12 @@ TEST_CASE_FIXTURE(ClassesFixture, "class_method_override_missing_inherited_metho
 {
     CheckResult result = check(R"(
 open class Foo
+    function separate(self) end
 end
 
 class Bar extends Foo
     @override
-    function f(self) end
+    function seperate(self) end
 end
     )");
 
@@ -1611,9 +1612,9 @@ end
 
     auto* err = get<MissingInheritedMethodToOverride>(result.errors[0]);
     REQUIRE(err);
-    CHECK(err->method == "f");
+    CHECK(err->method == "seperate");
     CHECK(err->className == "Bar");
-    const Location expectedLocation{Position{5, 4}, 9};
+    const Location expectedLocation{Position{7, 13}, 8};
     CHECK(result.errors[0].location == expectedLocation);
 }
 

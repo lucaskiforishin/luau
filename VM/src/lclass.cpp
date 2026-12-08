@@ -354,9 +354,9 @@ void luaR_addpublicstaticmember(lua_State* L, LuauClass* classobject, TString* n
         {
             luaG_runerror(
                 L,
-                "Class '%s' has no inherited method named '%s' to override",
-                getstr(classobject->name),
-                getstr(name)
+                "Method '%s' on class '%s' does not override an inherited method",
+                getstr(name),
+                getstr(classobject->name)
             );
         }
     }

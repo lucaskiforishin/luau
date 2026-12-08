@@ -1884,7 +1884,7 @@ expectpass("@override with inherited method", function()
     end
 end)
 
-expectfail("@override without inherited method", "no inherited method", function()
+expectfail("@override without inherited method", "does not override an inherited method", function()
     local open class Foo
         function receive(self) end
     end

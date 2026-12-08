@@ -2793,9 +2793,8 @@ ControlFlow ConstraintGenerator::visit(const ScopePtr& scope, AstStatClass* stat
                     }
 
                     auto functionType = follow(*entry);
-                    
-                    AstAttr* overrideAttribute = method.function->getAttribute(AstAttr::Type::Override);
-                    if (overrideAttribute && superTy)
+
+                    if (method.function->hasAttribute(AstAttr::Type::Override) && superTy)
                     {
                         TypeId parentTy = follow(*superTy);
 
@@ -2804,7 +2803,7 @@ ControlFlow ConstraintGenerator::visit(const ScopePtr& scope, AstStatClass* stat
                             !hasInheritedPublicMethod(parentTy, Name{method.functionName.value}))
                         {
                             reportError(
-                                overrideAttribute->location,
+                                method.nameLocation,
                                 MissingInheritedMethodToOverride{
                                     method.functionName.value,
                                     className
