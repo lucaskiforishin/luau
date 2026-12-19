@@ -434,6 +434,7 @@ private:
     void resolve(const TruthyPredicate& truthyP, RefinementMap& refis, const ScopePtr& scope, bool sense, bool fromOr);
     void resolve(const AndPredicate& andP, RefinementMap& refis, const ScopePtr& scope, bool sense);
     void resolve(const OrPredicate& orP, RefinementMap& refis, const ScopePtr& scope, bool sense);
+    void resolve(const CoalescePredicate& coalesceP, RefinementMap& refis, const ScopePtr& scope, bool sense);
     void resolve(const IsAPredicate& isaP, RefinementMap& refis, const ScopePtr& scope, bool sense);
     void resolve(const TypeGuardPredicate& typeguardP, RefinementMap& refis, const ScopePtr& scope, bool sense);
     void resolve(const EqPredicate& eqP, RefinementMap& refis, const ScopePtr& scope, bool sense);

@@ -65,4 +65,17 @@ RefinementId RefinementArena::implicitProposition(const RefinementKey* key, Type
     return NotNull{allocator.allocate(Proposition{key, discriminantTy, true})};
 }
 
+RefinementId RefinementArena::coalesce(RefinementId lhsRefinement, RefinementId lhsNilRefinement, TypeId rhsType, RefinementId rhsRefinement)
+{
+    if (!lhsNilRefinement)
+        return nullptr;
+
+    return NotNull{allocator.allocate(Coalesce{
+        lhsRefinement,
+        lhsNilRefinement,
+        rhsType,
+        rhsRefinement
+    })};
+}
+
 } // namespace Luau

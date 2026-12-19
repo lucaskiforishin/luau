@@ -16,6 +16,7 @@ LUAU_FASTFLAG(DebugLuauCFG)
 LUAU_FASTFLAG(LuauDoesCallErrorUnwrapsGroups)
 LUAU_FASTFLAG(LuauExperimentalWhileLocalSyntax)
 LUAU_FASTFLAG(LuauExperimentalWhileLocalAnalysis)
+LUAU_FASTFLAG(LuauExperimentalNilCoalescingSyntax)
 
 using namespace Luau;
 
@@ -306,6 +307,108 @@ TEST_CASE_FIXTURE(Fixture, "a_and_b_or_a_and_c")
     CHECK_EQ("string?", toString(requireTypeAtPosition({7, 28})));
     CHECK_EQ("number?", toString(requireTypeAtPosition({8, 28})));
     CHECK_EQ("boolean", toString(requireTypeAtPosition({9, 28})));
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_rhs_is_refined_to_nil")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function expectsNil(value: nil): boolean
+            return true
+        end
+
+        local function f(value: string | false | nil)
+            local result = value ? (expectsNil(value) and "fallback")
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_predicate_refines_false_branch")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(a: string?, b: number?)
+            if a ? b then
+                local aTruthy: string? = a
+            else
+                local aNil: nil = a
+                local bNil: nil = b
+            end
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_predicate_preserves_false")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(a: string | false | nil, b: number?)
+            if a ? b then
+                local aTruthy: string? = a
+            else
+                local aFalsy: false | nil = a
+
+                -- Neither a nor b is necessarily nil here
+                local aMustNotBeAssumedNil: nil = a
+                local bMustNotBeAssumedNil: nil = b
+            end
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(2, result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_predicate_respects_constant_rhs")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(a: string | false | nil)
+            if a ? false then
+                -- The fallback cannot be truthy
+                local definitelyString: string = a
+            else
+                local falseOrNil: false | nil = a
+            end
+
+            if a ? true then
+                -- The fallback is truthy, but a could still be nil
+                local stringOrNil: string | nil = a
+            else
+                -- If the result is false, a must be false
+                local definitelyFalse: false = a
+            end
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_propagates_rhs_predicates")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(a: string?, b: number?)
+            if a ? (b == nil) then
+            else
+                -- a must be nil, so the fallback was evaluated
+                local aNil: nil = a
+
+                -- The fallback must have been false, so b is not nil
+                local bNumber: number = b
+            end
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
 }
 
 TEST_CASE_FIXTURE(Fixture, "type_assertion_expr_carry_its_constraints")

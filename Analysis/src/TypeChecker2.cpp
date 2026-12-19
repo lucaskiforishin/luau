@@ -2846,8 +2846,8 @@ static bool isComparisonOp(AstExprBinary::Op op)
 TypeId TypeChecker2::visit(AstExprBinary* expr, AstNode* overrideKey)
 {
     std::optional<InConditionalContext> inContext;
-    if (expr->op != AstExprBinary::And && expr->op != AstExprBinary::Or && expr->op != AstExprBinary::CompareEq &&
-        expr->op != AstExprBinary::CompareNe)
+    if (expr->op != AstExprBinary::And && expr->op != AstExprBinary::Or && expr->op != AstExprBinary::Coalesce &&
+        expr->op != AstExprBinary::CompareEq && expr->op != AstExprBinary::CompareNe)
         inContext.emplace(&typeContext, TypeContext::Default);
 
     // In compound assignments, the left side is both read-from and written-to, so we have to visit it in both contexts.
@@ -2861,7 +2861,7 @@ TypeId TypeChecker2::visit(AstExprBinary* expr, AstNode* overrideKey)
 
     bool isEquality = expr->op == AstExprBinary::Op::CompareEq || expr->op == AstExprBinary::Op::CompareNe;
     bool isComparison = isComparisonOp(expr->op);
-    bool isLogical = expr->op == AstExprBinary::Op::And || expr->op == AstExprBinary::Op::Or;
+    bool isLogical = expr->op == AstExprBinary::Op::And || expr->op == AstExprBinary::Op::Or || expr->op == AstExprBinary::Op::Coalesce;
 
     TypeId leftType = follow(lookupType(expr->left));
     TypeId rightType = follow(lookupType(expr->right));
@@ -2873,7 +2873,7 @@ TypeId TypeChecker2::visit(AstExprBinary* expr, AstNode* overrideKey)
         return expectedResult;
     }
 
-    if (expr->op == AstExprBinary::Op::Or)
+    if (expr->op == AstExprBinary::Op::Or || expr->op == AstExprBinary::Op::Coalesce)
     {
         leftType = stripNil(builtinTypes, *module->internalTypes, leftType);
     }
@@ -3176,6 +3176,7 @@ TypeId TypeChecker2::visit(AstExprBinary* expr, AstNode* overrideKey)
 
     case AstExprBinary::Op::And:
     case AstExprBinary::Op::Or:
+    case AstExprBinary::Op::Coalesce: // TODO: We need a case for ?= in the future
     case AstExprBinary::Op::CompareEq:
     case AstExprBinary::Op::CompareNe:
         // Ugly case: we don't care about this possibility, because a

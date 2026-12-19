@@ -622,6 +622,7 @@ public:
         CompareGe,
         And,
         Or,
+        Coalesce,
 
         Op__Count
     };

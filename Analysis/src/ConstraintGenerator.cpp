@@ -778,6 +778,91 @@ void ConstraintGenerator::computeRefinement(
         refis->get(proposition->key->def)->shouldAppendNilType =
             (sense || !eq) && containsSubscriptedDefinition(proposition->key->def) && !proposition->implicitFromCall;
     }
+    else if (auto coalesce = get<Coalesce>(refinement))
+    {
+        // The nil refinement is a proposition generated from the lhs key
+        const Proposition* lhsNil = get<Proposition>(coalesce->lhsNilRefinement);
+
+        if (!lhsNil)
+            return;
+
+        // Recover the current lhs type so we can eliminate impossible paths
+        std::optional<TypeId> lhsType = lookup(scope, location, lhsNil->key->def);
+
+        if (!lhsType)
+            return;
+
+        auto canMatch = [](const SimplifyResult& result)
+        {
+            return !get<NeverType>(follow(result.result)) || !result.blockedTypes.empty();
+        };
+        auto intersect = [&](TypeId target, TypeId discriminant)
+        {
+            return simplifyIntersection(builtinTypes, arena, target, discriminant);
+        };
+
+        // Path 1: the lhs itself produces the requested result
+        //
+        // Truthy: lhs intersects truthyType
+        // Falsy:  lhs intersects falseType specifically (not nil)
+        bool lhsPathPossible = sense
+            ? canMatch(intersect(*lhsType, builtinTypes->truthyType))
+            : canMatch(intersect(*lhsType, builtinTypes->falseType));
+
+        // Path 2: lhs is nil and the rhs produces the requested result
+        bool lhsMayBeNil = canMatch(intersect(*lhsType, builtinTypes->nilType));
+
+        bool rhsCanMatch = sense
+            ? canMatch(intersect(coalesce->rhsType, builtinTypes->truthyType))
+            : canMatch(intersect(coalesce->rhsType, builtinTypes->falsyType));
+
+        bool rhsPathPossible = lhsMayBeNil && rhsCanMatch;
+
+        // Apply the refinements for the direct lhs path
+        auto computeLhsPath = [&](RefinementContext* pathRefis)
+        {
+            if (sense)
+            {
+                computeRefinement(scope, location, coalesce->lhsRefinement, pathRefis, true, eq, constraints);
+            }
+            else
+            {
+                // The lhs must be false: falsy AND not nil
+                computeRefinement(scope, location, coalesce->lhsRefinement, pathRefis, false, eq, constraints);
+                computeRefinement(scope, location, coalesce->lhsNilRefinement, pathRefis, false, eq, constraints);
+            }
+        };
+
+        // Apply the refinements for the fallback path
+        auto computeRhsPath = [&](RefinementContext* pathRefis)
+        {
+            // Establish that the lhs is nil first
+            computeRefinement(scope, location, coalesce->lhsNilRefinement, pathRefis, true, eq, constraints);
+            // Then apply the rhs truthiness/falsiness refinements
+            computeRefinement(scope, location, coalesce->rhsRefinement, pathRefis, sense, eq, constraints);
+        };
+
+        // If only one path is possible, then apply it directly
+        if (lhsPathPossible && !rhsPathPossible)
+        {
+            computeLhsPath(refis);
+        }
+        else if (!lhsPathPossible && rhsPathPossible)
+        {
+            computeRhsPath(refis);
+        }
+        else if (lhsPathPossible && rhsPathPossible)
+        {
+            // Both execution paths are possible; compute them separately and union their refinements
+            RefinementContext lhsRefis;
+            RefinementContext rhsRefis;
+
+            computeLhsPath(&lhsRefis);
+            computeRhsPath(&rhsRefis);
+
+            unionRefinements(scope, location, lhsRefis, rhsRefis, *refis, constraints);
+        }
+    }
 }
 
 namespace
@@ -3932,6 +4017,11 @@ Inference ConstraintGenerator::checkAstExprBinary(
         TypeId resultType = createTypeFunctionInstance(builtinTypes->typeFunctions->orFunc, {leftType, rightType}, {}, scope, location);
         return Inference{resultType, std::move(refinement)};
     }
+    case AstExprBinary::Op::Coalesce:
+    {
+        TypeId resultType = createTypeFunctionInstance(builtinTypes->typeFunctions->coalesceFunc, {leftType, rightType}, {}, scope, location);
+        return Inference{resultType, std::move(refinement)};
+    }
     case AstExprBinary::Op::CompareLt:
     {
         addConstraint(scope, location, EqualityConstraint{leftType, rightType});
@@ -4098,7 +4188,7 @@ std::tuple<TypeId, TypeId, RefinementId> ConstraintGenerator::checkBinary(
     }
 
     std::optional<InConditionalContext> inContext;
-    if (op != AstExprBinary::And && op != AstExprBinary::Or && op != AstExprBinary::CompareEq && op != AstExprBinary::CompareNe)
+    if (op != AstExprBinary::And && op != AstExprBinary::Or && op != AstExprBinary::Coalesce && op != AstExprBinary::CompareEq && op != AstExprBinary::CompareNe)
         inContext.emplace(&typeContext, TypeContext::Default);
 
     if (op == AstExprBinary::And)
@@ -4130,6 +4220,39 @@ std::tuple<TypeId, TypeId, RefinementId> ConstraintGenerator::checkBinary(
         auto [rightType, rightRefinement] = check(rightScope, right, expectedType);
 
         return {leftType, rightType, refinementArena.disjunction(leftRefinement, rightRefinement)};
+    }
+    else if (op == AstExprBinary::Coalesce)
+    {
+        std::optional<TypeId> relaxedExpectedLhs;
+
+        if (expectedType)
+            relaxedExpectedLhs = arena->addType(UnionType{{builtinTypes->nilType, *expectedType}});
+
+        auto [leftType, leftRefinement] = check(scope, left, relaxedExpectedLhs);
+
+        const RefinementKey* lhsKey = dfg->getRefinementKey(left);
+
+        RefinementId lhsNilRefinement =
+            refinementArena.proposition(lhsKey, builtinTypes->nilType);
+
+        ScopePtr rightScope = childScope(right, scope);
+
+        applyRefinements(rightScope, right->location, lhsNilRefinement);
+
+        auto [rightType, rightRefinement] = check(rightScope, right, expectedType);
+
+        TypeId rhsTypeForRefinement = rightType;
+        if (const AstExprConstantBool* boolExpr = right->as<AstExprConstantBool>())
+            rhsTypeForRefinement = boolExpr->value ? builtinTypes->trueType : builtinTypes->falseType;
+
+        RefinementId refinement = refinementArena.coalesce(
+            leftRefinement,
+            lhsNilRefinement,
+            rhsTypeForRefinement,
+            rightRefinement
+        );
+
+        return {leftType, rightType, refinement};
     }
     else if (auto typeguard = matchTypeGuard(op, left, right))
     {

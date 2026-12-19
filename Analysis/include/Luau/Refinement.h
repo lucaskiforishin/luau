@@ -18,7 +18,8 @@ struct Conjunction;
 struct Disjunction;
 struct Equivalence;
 struct Proposition;
-using Refinement = Variant<Variadic, Negation, Conjunction, Disjunction, Equivalence, Proposition>;
+struct Coalesce;
+using Refinement = Variant<Variadic, Negation, Conjunction, Disjunction, Equivalence, Proposition, Coalesce>;
 using RefinementId = Refinement*; // Can and most likely is nullptr.
 
 struct Variadic
@@ -56,6 +57,14 @@ struct Proposition
     bool implicitFromCall;
 };
 
+struct Coalesce
+{
+    RefinementId lhsRefinement;
+    RefinementId lhsNilRefinement;
+    TypeId rhsType;
+    RefinementId rhsRefinement;
+};
+
 template<typename T>
 const T* get(RefinementId refinement)
 {
@@ -71,6 +80,7 @@ struct RefinementArena
     RefinementId equivalence(RefinementId lhs, RefinementId rhs);
     RefinementId proposition(const RefinementKey* key, TypeId discriminantTy);
     RefinementId implicitProposition(const RefinementKey* key, TypeId discriminantTy);
+    RefinementId coalesce(RefinementId lhsRefinement, RefinementId lhsNilRefinement, TypeId rhsType, RefinementId rhsRefinement);
 
 private:
     TypedAllocator<Refinement> allocator;

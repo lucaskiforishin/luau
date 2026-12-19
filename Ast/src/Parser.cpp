@@ -34,6 +34,7 @@ LUAU_FASTFLAGVARIABLE(LuauExperimentalWhileLocalSyntax)
 LUAU_FASTFLAGVARIABLE(DebugLuauTryCatchSyntax)
 LUAU_FASTFLAGVARIABLE(LuauDeclarationFixCrashOnBadUnicode)
 LUAU_FASTFLAGVARIABLE(LuauTypeGroupInTypeArgumentsLocation)
+LUAU_FASTFLAGVARIABLE(LuauExperimentalNilCoalescingSyntax)
 
 // Clip with DebugLuauReportReturnTypeVariadicWithTypeSuffix
 bool luau_telemetry_parsed_return_type_variadic_with_type_suffix = false;
@@ -3894,6 +3895,8 @@ std::optional<AstExprBinary::Op> Parser::parseBinaryOp(const Lexeme& l)
         return AstExprBinary::And;
     else if (l.type == Lexeme::ReservedOr)
         return AstExprBinary::Or;
+    else if (l.type == '?' && FFlag::LuauExperimentalNilCoalescingSyntax)
+        return AstExprBinary::Coalesce;
     else
         return std::nullopt;
 }
@@ -3995,7 +3998,8 @@ AstExpr* Parser::parseExpr(unsigned int limit)
         {3, 3},  // '>'
         {3, 3},  // '>='
         {2, 2},  // logical and
-        {1, 1}   // logical or
+        {1, 1},  // logical or
+        {2, 1},  // nil coalescing
     };
 
     static_assert(sizeof(binaryPriority) / sizeof(binaryPriority[0]) == size_t(AstExprBinary::Op__Count), "binaryPriority needs an entry per op");

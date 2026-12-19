@@ -17,9 +17,10 @@ struct TypeGuardPredicate;
 struct EqPredicate;
 struct AndPredicate;
 struct OrPredicate;
+struct CoalescePredicate;
 struct NotPredicate;
 
-using Predicate = Variant<TruthyPredicate, IsAPredicate, TypeGuardPredicate, EqPredicate, AndPredicate, OrPredicate, NotPredicate>;
+using Predicate = Variant<TruthyPredicate, IsAPredicate, TypeGuardPredicate, EqPredicate, AndPredicate, OrPredicate, CoalescePredicate, NotPredicate>;
 using PredicateVec = std::vector<Predicate>;
 
 struct TruthyPredicate
@@ -66,6 +67,16 @@ struct OrPredicate
     OrPredicate(PredicateVec&& lhs, PredicateVec&& rhs);
 };
 
+struct CoalescePredicate
+{
+    LValue lhs;
+    Location location;
+    TypeId rhsType;
+    PredicateVec rhsPredicates;
+
+    CoalescePredicate(LValue&& lhs, Location location, TypeId rhsType, PredicateVec&& rhsPredicates);
+};
+
 struct NotPredicate
 {
     PredicateVec predicates;
@@ -81,6 +92,19 @@ inline AndPredicate::AndPredicate(PredicateVec&& lhs, PredicateVec&& rhs)
 inline OrPredicate::OrPredicate(PredicateVec&& lhs, PredicateVec&& rhs)
     : lhs(std::move(lhs))
     , rhs(std::move(rhs))
+{
+}
+
+inline CoalescePredicate::CoalescePredicate(
+    LValue&& lhs,
+    Location location,
+    TypeId rhsType,
+    PredicateVec&& rhsPredicates
+)
+    : lhs(std::move(lhs))
+    , location(location)
+    , rhsType(rhsType)
+    , rhsPredicates(std::move(rhsPredicates))
 {
 }
 

@@ -82,6 +82,7 @@ LUAU_FASTFLAG(LuauCompileNoOverflows)
 LUAU_FASTFLAG(LuauNoOverflows)
 LUAU_FASTFLAG(LuauBytecodeLongJumpParse)
 LUAU_FASTFLAG(LuauCodegenNoCondFallbacks)
+LUAU_FASTFLAG(LuauExperimentalNilCoalescingSyntax)
 
 #ifndef LUAU_CONFORMANCE_SOURCE_DIR
 // Walks up from the current directory looking for the Client folder,
@@ -3822,6 +3823,12 @@ TEST_CASE("WhileLocal")
 {
     ScopedFastFlag sffs[] = {{FFlag::LuauExperimentalWhileLocalSyntax, true}, {FFlag::LuauCompileTableFoldConditionLocals, true}};
     runConformance("whilelocal.luau");
+}
+
+TEST_CASE("NilCoalescing")
+{
+    ScopedFastFlag sffs[] = {{FFlag::LuauExperimentalNilCoalescingSyntax, true}};
+    runConformance("nilcoalescing.luau");
 }
 
 // Optionally returns debug info for the first Luau stack frame that is encountered on the callstack.

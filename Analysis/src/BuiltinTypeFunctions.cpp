@@ -770,6 +770,54 @@ TypeFunctionReductionResult<TypeId> orTypeFunction(
     return {overallResult.result, Reduction::MaybeOk, std::move(blockedTypes), {}};
 }
 
+TypeFunctionReductionResult<TypeId> coalesceTypeFunction(
+    TypeId instance,
+    const std::vector<TypeId>& typeParams,
+    const std::vector<TypePackId>& packParams,
+    NotNull<TypeFunctionContext> ctx
+)
+{
+    if (typeParams.size() != 2 || !packParams.empty())
+    {
+        ctx->ice->ice("coalesce type function: encountered a type function instance without the required argument structure");
+        LUAU_ASSERT(false);
+    }
+
+    TypeId lhsTy = follow(typeParams.at(0));
+    TypeId rhsTy = follow(typeParams.at(1));
+
+    if (follow(rhsTy) == instance && lhsTy != rhsTy)
+        return {lhsTy, Reduction::MaybeOk, {}, {}};
+
+    if (follow(lhsTy) == instance && lhsTy != rhsTy)
+        return {rhsTy, Reduction::MaybeOk, {}, {}};
+
+    // Wait for operands that haven't been resolved yet
+    if (isBlockedOrUnsolvedType(lhsTy))
+        return {std::nullopt, Reduction::MaybeOk, {lhsTy}, {}};
+    else if (isBlockedOrUnsolvedType(rhsTy))
+        return {std::nullopt, Reduction::MaybeOk, {rhsTy}, {}};
+
+    // Coalescing returns the lhs when it is not nil, otherwise the rhs is returned
+    TypeId nonNilType = ctx->arena->addType(NegationType{ctx->builtins->nilType});
+
+    SimplifyResult filteredLhs =
+        simplifyIntersection(ctx->builtins, ctx->arena, lhsTy, nonNilType);
+
+    SimplifyResult overallResult =
+        simplifyUnion(ctx->builtins, ctx->arena, rhsTy, filteredLhs.result);
+
+    std::vector<TypeId> blockedTypes{};
+
+    for (TypeId ty : filteredLhs.blockedTypes)
+        blockedTypes.push_back(ty);
+
+    for (TypeId ty : overallResult.blockedTypes)
+        blockedTypes.push_back(ty);
+
+    return {overallResult.result, Reduction::MaybeOk, std::move(blockedTypes), {}};
+}
+
 static TypeFunctionReductionResult<TypeId> comparisonTypeFunction(
     TypeId instance,
     const std::vector<TypeId>& typeParams,
@@ -2620,6 +2668,7 @@ BuiltinTypeFunctions::BuiltinTypeFunctions()
     , concatFunc{"concat", concatTypeFunction}
     , andFunc{"and", andTypeFunction, /*canReduceGenerics*/ true}
     , orFunc{"or", orTypeFunction, /*canReduceGenerics*/ true}
+    , coalesceFunc{"coalesce", coalesceTypeFunction, /*canReduceGenerics*/ true}
     , ltFunc{"lt", ltTypeFunction}
     , leFunc{"le", leTypeFunction}
     , refineFunc{"refine", refineTypeFunction, /*canReduceGenerics*/ true}

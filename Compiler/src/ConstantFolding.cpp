@@ -545,6 +545,13 @@ static void foldBinary(Constant& result, AstExprBinary::Op op, const Constant& l
         }
         break;
 
+    case AstExprBinary::Coalesce:
+        if (la.type != Constant::Type_Unknown)
+        {
+            result = la.type == Constant::Type_Nil ? ra : la;
+        }
+        break;
+
     default:
         LUAU_ASSERT(!"Unexpected binary operation");
     }
@@ -636,7 +643,7 @@ struct TableMutationTracker : AstVisitor
             }
             else if (AstExprBinary* bin = expr->as<AstExprBinary>())
             {
-                if (bin->op == AstExprBinary::And || bin->op == AstExprBinary::Or)
+                if (bin->op == AstExprBinary::And || bin->op == AstExprBinary::Or || bin->op == AstExprBinary::Coalesce)
                 {
                     markEscaped(bin->left); // recurse through lhs
                     expr = bin->right;      // continue loop with rhs
@@ -678,6 +685,7 @@ struct TableMutationTracker : AstVisitor
         case AstExprBinary::CompareNe:
         case AstExprBinary::And:
         case AstExprBinary::Or:
+        case AstExprBinary::Coalesce:
             return;
         default:
             break;

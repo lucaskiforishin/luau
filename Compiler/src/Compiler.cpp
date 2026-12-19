@@ -2540,6 +2540,36 @@ struct Compiler
             bytecode.emitABC(LOP_MOVE, target, reg, 0);
     }
 
+    void compileExprCoalesce(AstExprBinary* expr, uint8_t target, bool targetTemp)
+    {
+        RegScope rs(this);
+
+        // Optimization: when left hand side is a constant, we can emit left hand side or right hand side
+        if (const Constant* cl = constants.find(expr->left); cl && cl->type != Constant::Type_Unknown)
+        {
+            compileExpr(cl->type == Constant::Type_Nil ? expr->right : expr->left, target, targetTemp);
+            return;
+        }
+
+        uint8_t reg = targetTemp ? target : allocReg(expr, 1u);
+
+        compileExprTemp(expr->left, reg);
+
+        size_t skipJump = bytecode.emitLabel();
+        bytecode.emitAD(LOP_JUMPXEQKNIL, reg, 0);
+        // not flag
+        bytecode.emitAux(0x80000000);
+
+        compileExprTemp(expr->right, reg);
+
+        size_t endLabel = bytecode.emitLabel();
+
+        patchJump(expr, skipJump, endLabel);
+
+        if (target != reg)
+            bytecode.emitABC(LOP_MOVE, target, reg, 0);
+    }
+
     void compileExprUnary(AstExprUnary* expr, uint8_t target)
     {
         RegScope rs(this);
@@ -2678,6 +2708,12 @@ struct Compiler
         case AstExprBinary::Or:
         {
             compileExprAndOr(expr, target, targetTemp);
+        }
+        break;
+
+        case AstExprBinary::Coalesce:
+        {
+            compileExprCoalesce(expr, target, targetTemp);
         }
         break;
 

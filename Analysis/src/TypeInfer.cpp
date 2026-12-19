@@ -2773,10 +2773,10 @@ TypeId TypeChecker::checkRelationalOperation(
     const PredicateVec& predicates
 )
 {
-    auto stripNil = [this](TypeId ty, bool isOrOp = false)
+    auto stripNil = [this](TypeId ty, bool forceStrip = false)
     {
         ty = follow(ty);
-        if (!isNonstrictMode() && !isOrOp)
+        if (!isNonstrictMode() && !forceStrip)
             return ty;
 
         if (get<UnionType>(ty))
@@ -2795,7 +2795,8 @@ TypeId TypeChecker::checkRelationalOperation(
 
     bool isEquality = expr.op == AstExprBinary::CompareEq || expr.op == AstExprBinary::CompareNe;
 
-    lhsType = stripNil(lhsType, expr.op == AstExprBinary::Or);
+    lhsType = stripNil(lhsType, expr.op == AstExprBinary::Or || expr.op == AstExprBinary::Coalesce);
+    // TODO: In the new solver, nil is not stripped from the rhs in nonstrict mode, while here in the old solver it is. Not sure if that should be the case
     rhsType = stripNil(rhsType);
 
     // If we know nothing at all about the lhs type, we can usually say nothing about the result.
@@ -3072,6 +3073,19 @@ TypeId TypeChecker::checkRelationalOperation(
                 return rhsType;
             }
         }
+    case AstExprBinary::Coalesce:
+    {
+        if (lhsIsAny)
+            return lhsType;
+        if (isNil(lhsType))
+            return rhsType;
+
+        // If lhs is free, we can't tell whether it might be nil.
+        if (get<FreeType>(lhsType))
+            return unionOfTypes(lhsType, rhsType, scope, expr.location, false);
+
+        return unionOfTypes(lhsType, rhsType, scope, expr.location);
+    }
     default:
         LUAU_ASSERT(0);
         ice(format("checkRelationalOperation called with incorrect binary expression '%s'", toString(expr.op).c_str()), expr.location);
@@ -3096,6 +3110,7 @@ TypeId TypeChecker::checkBinaryOperation(
     case AstExprBinary::CompareLe:
     case AstExprBinary::And:
     case AstExprBinary::Or:
+    case AstExprBinary::Coalesce:
         return checkRelationalOperation(scope, expr, lhsType, rhsType, predicates);
     default:
         break;
@@ -3244,6 +3259,41 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
         // Because of C++, I'm not sure if lhsPredicates was not moved out by the time we call checkBinaryOperation.
         TypeId result = checkBinaryOperation(scope, expr, lhsTy, rhsTy, lhsPredicates);
         return {result, {OrPredicate{std::move(lhsPredicates), std::move(rhsPredicates)}}};
+    }
+    else if (expr.op == AstExprBinary::Coalesce)
+    {
+        auto [lhsTy, lhsPredicates] = checkExpr(scope, *expr.left, expectedType);
+
+        std::optional<LValue> lhsLvalue = tryGetLValue(*expr.left);
+
+        ScopePtr innerScope = childScope(scope, expr.location);
+
+        if (lhsLvalue)
+        {
+            PredicateVec lhsNilPredicates;
+            lhsNilPredicates.emplace_back(
+                TypeGuardPredicate{*lhsLvalue, expr.location, "nil", false}
+            );
+
+            resolve(lhsNilPredicates, innerScope, true);
+        }
+
+        auto [rhsTy, rhsPredicates] = checkExpr(innerScope, *expr.right, expectedType);
+
+        TypeId result = checkBinaryOperation(scope, expr, lhsTy, rhsTy, lhsPredicates);
+
+        if (!lhsLvalue)
+            return WithPredicate<TypeId>{result};
+
+        return {
+            result,
+            {CoalescePredicate{
+                std::move(*lhsLvalue),
+                expr.location,
+                rhsTy,
+                std::move(rhsPredicates)
+            }}
+        };
     }
     else if (expr.op == AstExprBinary::CompareEq || expr.op == AstExprBinary::CompareNe)
     {
@@ -6456,6 +6506,8 @@ void TypeChecker::resolve(const Predicate& predicate, RefinementMap& refis, cons
         resolve(*andP, refis, scope, sense);
     else if (auto orP = get<OrPredicate>(predicate))
         resolve(*orP, refis, scope, sense);
+    else if (auto orP = get<CoalescePredicate>(predicate))
+        resolve(*orP, refis, scope, sense);
     else if (auto notP = get<NotPredicate>(predicate))
         resolve(notP->predicates, refis, scope, !sense, fromOr);
     else if (auto isaP = get<IsAPredicate>(predicate))
@@ -6514,6 +6566,41 @@ void TypeChecker::resolve(const OrPredicate& orP, RefinementMap& refis, const Sc
 
     merge(refis, leftRefis);
     merge(refis, rightRefis);
+}
+
+void TypeChecker::resolve(const CoalescePredicate& coalesceP, RefinementMap& refis, const ScopePtr& scope, bool sense)
+{
+    // Determine whether the rhs can produce the requested truthiness
+    bool rhsCanMatch = pickTypesFromSense(coalesceP.rhsType, sense, neverType).second;
+
+    // Path 1: the lhs itself produces the result
+    RefinementMap lhsRefis;
+
+    if (sense)
+    {
+        refineLValue(coalesceP.lhs, lhsRefis, scope, mkTruthyPredicate(true, nilType));
+    }
+    else
+    {
+        // The lhs must specifically be false, not nil
+        EqPredicate lhsFalse{LValue{coalesceP.lhs}, singletonType(false), coalesceP.location};
+        resolve(lhsFalse, lhsRefis, scope, true);
+    }
+
+    merge(refis, lhsRefis);
+
+    // Path 2: the lhs is nil, so the rhs produces the result
+    if (rhsCanMatch)
+    {
+        RefinementMap rhsRefis;
+
+        // The rhs is evaluated only when the lhs is nil
+        addRefinement(rhsRefis, coalesceP.lhs, nilType);
+
+        resolve(coalesceP.rhsPredicates, rhsRefis, scope, sense, true);
+
+        merge(refis, rhsRefis);
+    }
 }
 
 void TypeChecker::resolve(const IsAPredicate& isaP, RefinementMap& refis, const ScopePtr& scope, bool sense)

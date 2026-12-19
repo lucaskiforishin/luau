@@ -30,6 +30,7 @@ struct BuiltinTypeFunctions
 
     TypeFunction andFunc;
     TypeFunction orFunc;
+    TypeFunction coalesceFunc;
 
     TypeFunction ltFunc;
     TypeFunction leFunc;

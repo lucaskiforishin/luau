@@ -15,6 +15,7 @@ using namespace Luau;
 LUAU_FASTFLAG(DebugLuauForceOldSolver)
 LUAU_FASTFLAG(LuauSolverAgnosticStringification)
 LUAU_FASTFLAG(LuauSimplifyDisjointReadProps)
+LUAU_FASTFLAG(LuauExperimentalNilCoalescingSyntax)
 
 TEST_SUITE_BEGIN("TypeInferOperators");
 
@@ -1712,6 +1713,74 @@ TEST_CASE_FIXTURE(BuiltinsFixture, "overload_concat")
     )");
 
     LUAU_CHECK_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_joins_operand_types")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(
+            maybeString: string?,
+            maybeStringOrFalse: string | false | nil,
+            maybeNil: nil,
+            maybeNumber: number?
+        )
+            local a: string = maybeString ? "fallback"
+            local b: string | false | number = maybeStringOrFalse ? 149
+            local c: string = maybeNil ? "fallback"
+            local d: number? = maybeNumber ? nil
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_result_type_preserves_false")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(value: string | false | nil)
+            local result = value ? 149
+
+            -- This must fail because result can still be false.
+            local withoutFalse: string | number = result
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_strict_mode_preserves_rhs_nil")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(lhs: string?, rhs: number?)
+            local result = lhs ? rhs
+
+            -- This should fail because result may still be nil
+            local nonNil: string | number = result
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_nonstrict_mode_accepts_rhs_nil")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Nonstrict, R"(
+        local function f(lhs: string?, rhs: number?)
+            local result = lhs ? rhs
+
+            local nonNil: string | number = result
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
 }
 
 TEST_SUITE_END();
