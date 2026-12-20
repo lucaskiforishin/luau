@@ -16278,16 +16278,20 @@ TEST_CASE("CoalesceAssignment")
 
     CHECK_EQ("\n" + compileFunction0("local a; a ?= 1"), R"(
 LOADNIL R0
-JUMPXEQKNIL R0 L0 NOT
-LOADN R0 1
-L0: RETURN R0 0
+COALESCEK R0 R0 K0 [1]
+RETURN R0 0
 )");
 
     CHECK_EQ("\n" + compileFunction0("local a = false; a ?= true"), R"(
 LOADB R0 0
-JUMPXEQKNIL R0 L0 NOT
-LOADB R0 1
-L0: RETURN R0 0
+COALESCEK R0 R0 K0 [true]
+RETURN R0 0
+)");
+
+    CHECK_EQ("\n" + compileFunction0("local a, b = ...; a ?= b"), R"(
+GETVARARGS R0 2
+COALESCE R0 R0 R1
+RETURN R0 0
 )");
 
     CHECK_EQ("\n" + compileFunction0("local a = {}; a.foo ?= true"), R"(

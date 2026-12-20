@@ -5080,11 +5080,30 @@ struct Compiler
 
         if (stat->op == AstExprBinary::Coalesce)
         {
+            if (var.kind == LValue::Kind_Local)
+            {
+                // Optimization: when rhs is a local variable, use COALESCE
+                if (int reg = getExprLocalReg(stat->value); reg >= 0)
+                {
+                    bytecode.emitABC(LOP_COALESCE, target, target, uint8_t(reg));
+                    return;
+                }
+
+                // Optimization: when rhs is a constant, use COALESCEK
+                int32_t cid = getConstantIndex(stat->value);
+
+                if (cid >= 0 && cid <= 255)
+                {
+                    bytecode.emitABC(LOP_COALESCEK, target, target, uint8_t(cid));
+                    return;
+                }
+            }
+
             // Load the current value unless it's already in a local register
             if (var.kind != LValue::Kind_Local)
                 compileLValueUse(var, target, /* set= */ false, stat->var);
 
-            // Skip the assignment if the current value is not nil.
+            // Skip the assignment if the current value is not nil
             size_t skipJump = bytecode.emitLabel();
             bytecode.emitAD(LOP_JUMPXEQKNIL, target, 0);
             bytecode.emitAux(0x80000000);
