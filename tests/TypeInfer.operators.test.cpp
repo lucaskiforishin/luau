@@ -1783,4 +1783,73 @@ TEST_CASE_FIXTURE(Fixture, "coalesce_nonstrict_mode_accepts_rhs_nil")
     LUAU_REQUIRE_NO_ERRORS(result);
 }
 
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_preserves_rhs_nil")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(value: number?, fallback: number?)
+            value ?= fallback
+
+            local stillOptional: number? = value
+
+            -- This must fail because fallback could also be nil.
+            local definitelyNumber: number = value
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_rejects_incompatible_fallback")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(value: number?)
+            value ?= "hello"
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_supports_indexed_lvalues")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        type Box = {
+            value: number?
+        }
+
+        type Dictionary = {
+            [string]: number?
+        }
+
+        local function f(box: Box, dictionary: Dictionary, key: string)
+            box.value ?= 10
+            dictionary[key] ?= 20
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_preserves_false")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(value: string | false | number | nil)
+            value ?= 149
+
+            -- This must fail because value can still be false
+            local withoutFalse: string | number = value
+        end
+    )");
+
+    LUAU_REQUIRE_ERROR_COUNT(1, result);
+}
+
 TEST_SUITE_END();

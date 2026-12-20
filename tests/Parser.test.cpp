@@ -24,6 +24,7 @@ LUAU_FASTFLAG(LuauExperimentalIfLocalSyntax)
 LUAU_FASTFLAG(LuauExperimentalWhileLocalSyntax)
 LUAU_FASTFLAG(DebugLuauTryCatchSyntax)
 LUAU_FASTFLAG(LuauTypeGroupInTypeArgumentsLocation)
+LUAU_FASTFLAG(LuauExperimentalNilCoalescingSyntax)
 
 // Clip with DebugLuauReportReturnTypeVariadicWithTypeSuffix
 extern bool luau_telemetry_parsed_return_type_variadic_with_type_suffix;
@@ -8338,6 +8339,25 @@ TEST_CASE_FIXTURE(Fixture, "parse_try_catch_cst_positions")
     CHECK_EQ(cstNode->catchPosition, Position{0, 8});
     CHECK_EQ(cstNode->thenPosition, Position{0, 16});
     CHECK_EQ(cstNode->endPosition, Position{0, 21});
+}
+
+TEST_CASE_FIXTURE(Fixture, "parse_coalesce_assignment")
+{
+    ScopedFastFlag sff{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    AstStatBlock* block = parse(R"(
+        local values = {}
+        values[getIndex()] ?= makeValue()
+    )");
+
+    REQUIRE(block != nullptr);
+    REQUIRE(block->body.size == 2);
+
+    AstStatCompoundAssign* assign = block->body.data[1]->as<AstStatCompoundAssign>();
+    REQUIRE(assign != nullptr);
+
+    CHECK(assign->op == AstExprBinary::Coalesce);
+    CHECK(assign->var->is<AstExprIndexExpr>());
 }
 
 TEST_SUITE_END();

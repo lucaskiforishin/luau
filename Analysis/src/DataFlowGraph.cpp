@@ -721,8 +721,43 @@ ControlFlow DataFlowGraphBuilder::visit(AstStatAssign* a)
 
 ControlFlow DataFlowGraphBuilder::visit(AstStatCompoundAssign* c)
 {
-    (void)visitExpr(c->value);
-    (void)visitExpr(c->var);
+    // We need a special case here for coalescing assignment to update the definition
+    if (c->op == AstExprBinary::Coalesce)
+    {
+        DataFlowResult lhs = visitExpr(c->var);
+        DataFlowResult rhs = visitExpr(c->value);
+
+        // The result can come from either operand, so preserve subscript information
+        bool subscripted =
+            containsSubscriptedDefinition(lhs.def) ||
+            containsSubscriptedDefinition(rhs.def);
+
+        DefId incomingDef = defArena->freshCell(Symbol{}, c->location, subscripted);
+
+        // Create the new definition for the assignment target
+        DefId updatedDef = incomingDef;
+
+        if (auto local = c->var->as<AstExprLocal>())
+            updatedDef = visitLValue(local, incomingDef);
+        else if (auto global = c->var->as<AstExprGlobal>())
+            updatedDef = visitLValue(global, incomingDef);
+        else if (auto indexName = c->var->as<AstExprIndexName>())
+            updatedDef = visitLValue(indexName, incomingDef);
+        else if (auto indexExpr = c->var->as<AstExprIndexExpr>())
+            updatedDef = visitLValue(indexExpr, incomingDef);
+        else if (auto error = c->var->as<AstExprError>())
+            updatedDef = visitLValue(error, incomingDef);
+        else
+            handle->ice("Unknown AstExpr in DataFlowGraphBuilder::visit(AstStatCompoundAssign)");
+
+        // Keep the old refinement key for the lhs read, but use the new definition for the lhs write
+        graph.astDefs[c->var] = updatedDef;
+    }
+    else
+    {
+        (void)visitExpr(c->value);
+        (void)visitExpr(c->var);
+    }
 
     return ControlFlow::None;
 }

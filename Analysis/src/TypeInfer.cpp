@@ -1064,6 +1064,51 @@ ControlFlow TypeChecker::check(const ScopePtr& scope, const AstStatAssign& assig
 
 ControlFlow TypeChecker::check(const ScopePtr& scope, const AstStatCompoundAssign& assign)
 {
+    // We need a special case here for coalescing assignment
+    if (assign.op == AstExprBinary::Coalesce)
+    {
+        TypeId targetType = checkLValue(scope, *assign.var, ValueContext::LValue);
+        std::optional<LValue> lhsLvalue = tryGetLValue(*assign.var);
+
+        TypeId lhsType = targetType;
+        if (lhsLvalue)
+        {
+            if (std::optional<TypeId> refined = resolveLValue(scope, *lhsLvalue))
+                lhsType = *refined;
+        }
+
+        currentModule->astTypes[assign.var] = lhsType;
+
+        // The rhs only executes when the lhs is nil
+        ScopePtr rhsScope = childScope(scope, assign.location);
+
+        if (lhsLvalue)
+        {
+            PredicateVec lhsNilPredicates;
+            lhsNilPredicates.emplace_back(
+                TypeGuardPredicate{*lhsLvalue, assign.location, "nil", false}
+            );
+
+            resolve(lhsNilPredicates, rhsScope, true);
+        }
+
+        // Check the rhs in the nil-refined scope, using the destination as its expected type
+        WithPredicate<TypeId> right = checkExpr(rhsScope, *assign.value, targetType);
+
+        // Only the rhs is assigned; it must be compatible with the destination
+        bool assignable = unify(right.type, targetType, scope, assign.value->location);
+
+        // Reuse the existing coalescing operation to compute the resulting value type
+        AstExprBinary expr(assign.location, assign.op, assign.var, assign.value);
+        TypeId result = checkBinaryOperation(scope, expr, lhsType, right.type);
+
+        // After the assignment, the destination has the resulting coalesced type
+        if (lhsLvalue && assignable)
+            addRefinement(scope->refinements, *lhsLvalue, result);
+
+        return ControlFlow::None;
+    }
+
     AstExprBinary expr(assign.location, assign.op, assign.var, assign.value);
 
     TypeId left = checkExpr(scope, *expr.left).type;

@@ -2266,7 +2266,13 @@ ControlFlow ConstraintGenerator::visit(const ScopePtr& scope, AstStatCompoundAss
 {
     TypeId resultTy = checkAstExprBinary(scope, assign->location, assign->op, assign->var, assign->value, std::nullopt).ty;
     module->astCompoundAssignResultTypes[assign] = resultTy;
-    // NOTE: We do not update lvalues for compound assignments. This is
+
+    if (assign->op == AstExprBinary::Coalesce)
+        // Nil coalescing assignment can replace the lhs value, so we must
+        // update the lvalue with the resulting coalesced type.
+        visitLValue(scope, assign->var, resultTy);
+
+    // NOTE: We do not update lvalues for other compound assignments. This is
     // intentional.
     return ControlFlow::None;
 }

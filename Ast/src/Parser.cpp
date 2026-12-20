@@ -3919,6 +3919,8 @@ std::optional<AstExprBinary::Op> Parser::parseCompoundOp(const Lexeme& l)
         return AstExprBinary::Pow;
     else if (l.type == Lexeme::ConcatAssign)
         return AstExprBinary::Concat;
+    else if (l.type == Lexeme::CoalesceAssign && FFlag::LuauExperimentalNilCoalescingSyntax)
+        return AstExprBinary::Coalesce;
     else
         return std::nullopt;
 }

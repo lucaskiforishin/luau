@@ -45,6 +45,7 @@ struct Lexeme
         ModAssign,
         PowAssign,
         ConcatAssign,
+        CoalesceAssign,
 
         RawString,
         QuotedString,

@@ -411,6 +411,38 @@ TEST_CASE_FIXTURE(Fixture, "coalesce_propagates_rhs_predicates")
     LUAU_REQUIRE_NO_ERRORS(result);
 }
 
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_rhs_is_refined_to_nil")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function expectsNil(value: nil): number
+            return 1
+        end
+
+        local function f(value: number?)
+            value ?= expectsNil(value)
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "coalesce_assignment_refines_after_assignment")
+{
+    ScopedFastFlag coalesceFlag{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CheckResult result = check(Mode::Strict, R"(
+        local function f(value: number?)
+            value ?= 10
+
+            local definitelyNumber: number = value
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
 TEST_CASE_FIXTURE(Fixture, "type_assertion_expr_carry_its_constraints")
 {
     CheckResult result = check(R"(

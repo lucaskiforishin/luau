@@ -5078,6 +5078,31 @@ struct Compiler
         // Optimization: assign to locals directly
         uint8_t target = (var.kind == LValue::Kind_Local) ? var.reg : allocReg(stat, 1u);
 
+        if (stat->op == AstExprBinary::Coalesce)
+        {
+            // Load the current value unless it's already in a local register
+            if (var.kind != LValue::Kind_Local)
+                compileLValueUse(var, target, /* set= */ false, stat->var);
+
+            // Skip the assignment if the current value is not nil.
+            size_t skipJump = bytecode.emitLabel();
+            bytecode.emitAD(LOP_JUMPXEQKNIL, target, 0);
+            bytecode.emitAux(0x80000000);
+
+            // The rhs is only evaluated when the current value is nil
+            compileExprTemp(stat->value, target);
+
+            // Locals were written directly
+            // other lvalues need an explicit write
+            if (var.kind != LValue::Kind_Local)
+                compileAssign(var, target, stat->var);
+
+            size_t endLabel = bytecode.emitLabel();
+            patchJump(stat, skipJump, endLabel);
+
+            return;
+        }
+
         switch (stat->op)
         {
         case AstExprBinary::Add:

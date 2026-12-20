@@ -34,6 +34,7 @@ LUAU_FASTFLAG(DebugLuauTryCatchSyntax)
 LUAU_FASTFLAG(LuauCompileConstantRecordFix)
 LUAU_FASTFLAG(LuauCompileConstantModelIife)
 LUAU_FASTFLAG(LuauCompileTableFoldConditionLocals)
+LUAU_FASTFLAG(LuauExperimentalNilCoalescingSyntax)
 
 using namespace Luau;
 
@@ -16269,6 +16270,34 @@ ADDK R1 R2 K0 [1]
 RETURN R1 1
 )"
     );
+}
+
+TEST_CASE("CoalesceAssignment")
+{
+    ScopedFastFlag sff{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    CHECK_EQ("\n" + compileFunction0("local a; a ?= 1"), R"(
+LOADNIL R0
+JUMPXEQKNIL R0 L0 NOT
+LOADN R0 1
+L0: RETURN R0 0
+)");
+
+    CHECK_EQ("\n" + compileFunction0("local a = false; a ?= true"), R"(
+LOADB R0 0
+JUMPXEQKNIL R0 L0 NOT
+LOADB R0 1
+L0: RETURN R0 0
+)");
+
+    CHECK_EQ("\n" + compileFunction0("local a = {}; a.foo ?= true"), R"(
+NEWTABLE R0 0 0
+GETTABLEKS R1 R0 K0 ['foo']
+JUMPXEQKNIL R1 L0 NOT
+LOADB R1 1
+SETTABLEKS R1 R0 K0 ['foo']
+L0: RETURN R0 0
+)");
 }
 
 TEST_SUITE_END();
