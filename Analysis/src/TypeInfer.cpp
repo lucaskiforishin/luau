@@ -3325,6 +3325,12 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
 
         auto [rhsTy, rhsPredicates] = checkExpr(innerScope, *expr.right, expectedType);
 
+        // Preserve boolean literal information for coalescing refinements
+        TypeId rhsTypeForRefinement = rhsTy;
+
+        if (const AstExprConstantBool* boolExpr = expr.right->as<AstExprConstantBool>())
+            rhsTypeForRefinement = singletonType(boolExpr->value);
+
         TypeId result = checkBinaryOperation(scope, expr, lhsTy, rhsTy, lhsPredicates);
 
         if (!lhsLvalue)
@@ -3335,7 +3341,7 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
             {CoalescePredicate{
                 std::move(*lhsLvalue),
                 expr.location,
-                rhsTy,
+                rhsTypeForRefinement,
                 std::move(rhsPredicates)
             }}
         };
@@ -6632,6 +6638,12 @@ void TypeChecker::resolve(const CoalescePredicate& coalesceP, RefinementMap& ref
         resolve(lhsFalse, lhsRefis, scope, true);
     }
 
+    // Determine whether the lhs can independently produce the requested truthiness
+    bool lhsCanMatch = true;
+
+    if (std::optional<TypeId> lhsResult = resolveLValue(lhsRefis, scope, coalesceP.lhs))
+        lhsCanMatch = !get<NeverType>(follow(*lhsResult));
+
     merge(refis, lhsRefis);
 
     // Path 2: the lhs is nil, so the rhs produces the result
@@ -6642,7 +6654,7 @@ void TypeChecker::resolve(const CoalescePredicate& coalesceP, RefinementMap& ref
         // The rhs is evaluated only when the lhs is nil
         addRefinement(rhsRefis, coalesceP.lhs, nilType);
 
-        resolve(coalesceP.rhsPredicates, rhsRefis, scope, sense, true);
+        resolve(coalesceP.rhsPredicates, rhsRefis, scope, sense, lhsCanMatch);
 
         merge(refis, rhsRefis);
     }
