@@ -80,6 +80,7 @@ void translateInstCapture(IrBuilder& build, const Instruction* pc, int pcpos);
 bool translateInstNamecall(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstAndX(IrBuilder& build, const Instruction* pc, int pcpos, IrOp c);
 void translateInstOrX(IrBuilder& build, const Instruction* pc, int pcpos, IrOp c);
+void translateInstCoalesceX(IrBuilder& build, const Instruction* pc, int pcpos, IrOp c);
 void translateInstNewClosure(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstCmpProto(IrBuilder& build, const Instruction* pc, int pcpos);
 void translateInstConstruct(IrBuilder& build, const Instruction* pc, int pcpos);

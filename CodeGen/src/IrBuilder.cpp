@@ -628,6 +628,12 @@ void IrBuilder::translateInst(LuauOpcode op, const Instruction* pc, int i)
     case LOP_ORK:
         translateInstOrX(*this, pc, i, vmConst(LUAU_INSN_C(*pc)));
         break;
+    case LOP_COALESCE:
+        translateInstCoalesceX(*this, pc, i, vmReg(LUAU_INSN_C(*pc)));
+        break;
+    case LOP_COALESCEK:
+        translateInstCoalesceX(*this, pc, i, vmConst(LUAU_INSN_C(*pc)));
+        break;
     case LOP_COVERAGE:
         inst(IrCmd::COVERAGE, constUint(i));
         break;

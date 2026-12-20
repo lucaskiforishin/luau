@@ -2551,6 +2551,32 @@ struct Compiler
             return;
         }
 
+        // Note: two optimizations below can lead to inefficient codegen when the left hand side is a condition
+        if (!isConditionFast(expr->left))
+        {
+            // Optimization: when right hand side is a local variable, we can use COALESCE
+            if (int reg = getExprLocalReg(expr->right); reg >= 0)
+            {
+                uint8_t lr = compileExprAuto(expr->left, rs);
+                uint8_t rr = uint8_t(reg);
+
+                bytecode.emitABC(LOP_COALESCE, target, lr, rr);
+                return;
+            }
+
+            // Optimization: when right hand side is a constant, we can use COALESCEK
+            int32_t cid = getConstantIndex(expr->right);
+
+            if (cid >= 0 && cid <= 255)
+            {
+                uint8_t lr = compileExprAuto(expr->left, rs);
+
+                bytecode.emitABC(LOP_COALESCEK, target, lr, uint8_t(cid));
+                return;
+            }
+        }
+
+        // Optimization: if target is a temp register, we can clobber it
         uint8_t reg = targetTemp ? target : allocReg(expr, 1u);
 
         compileExprTemp(expr->left, reg);

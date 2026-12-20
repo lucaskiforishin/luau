@@ -504,6 +504,18 @@ enum LuauOpcode
     // AUX: bottom 8 bits contain private field offset. remaining 24 bits are reserved
     LOP_SETPRIVATEFIELD,
 
+    // COALESCE: perform `?` operation (selecting source register or constant based on whether the source register is not nil) and put the result into target register
+    // A: target register
+    // B: source register 1
+    // C: source register 2
+    LOP_COALESCE,
+
+    // COALESCEK: perform `?` operation (selecting source register or constant based on whether the source register is not nil) and put the result into target register
+    // A: target register
+    // B: source register
+    // C: constant table index (0..255)
+    LOP_COALESCEK,
+
     // Enum entry for number of opcodes, not a valid opcode by itself!
     LOP__COUNT
 };

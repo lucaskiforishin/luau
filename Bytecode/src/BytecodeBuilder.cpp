@@ -1696,6 +1696,18 @@ void BytecodeBuilder::validateInstructions() const
             VCONSTANY(LUAU_INSN_C(insn));
             break;
 
+        case LOP_COALESCE:
+            VREG(LUAU_INSN_A(insn));
+            VREG(LUAU_INSN_B(insn));
+            VREG(LUAU_INSN_C(insn));
+            break;
+
+        case LOP_COALESCEK:
+            VREG(LUAU_INSN_A(insn));
+            VREG(LUAU_INSN_B(insn));
+            VCONSTANY(LUAU_INSN_C(insn));
+            break;
+
         case LOP_CONCAT:
             VREG(LUAU_INSN_A(insn));
             VREG(LUAU_INSN_B(insn));
@@ -2741,6 +2753,16 @@ void BytecodeBuilder::dumpInstruction(const uint32_t* code, std::string& result,
 
     case LOP_ORK:
         formatAppend(result, "ORK R%d R%d K%d [", LUAU_INSN_A(insn), LUAU_INSN_B(insn), LUAU_INSN_C(insn));
+        dumpConstant(result, LUAU_INSN_C(insn), false);
+        result.append("]\n");
+        break;
+
+    case LOP_COALESCE:
+        formatAppend(result, "COALESCE R%d R%d R%d\n", LUAU_INSN_A(insn), LUAU_INSN_B(insn), LUAU_INSN_C(insn));
+        break;
+
+    case LOP_COALESCEK:
+        formatAppend(result, "COALESCEK R%d R%d K%d [", LUAU_INSN_A(insn), LUAU_INSN_B(insn), LUAU_INSN_C(insn));
         dumpConstant(result, LUAU_INSN_C(insn), false);
         result.append("]\n");
         break;

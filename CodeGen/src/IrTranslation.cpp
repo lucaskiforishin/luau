@@ -2583,6 +2583,35 @@ void translateInstOrX(IrBuilder& build, const Instruction* pc, int pcpos, IrOp c
     build.inst(IrCmd::STORE_TVALUE, build.vmReg(ra), result);
 }
 
+void translateInstCoalesceX(IrBuilder& build, const Instruction* pc, int pcpos, IrOp c)
+{
+    int ra = LUAU_INSN_A(*pc);
+    int rb = LUAU_INSN_B(*pc);
+
+    IrOp fallback = build.block(IrBlockKind::Internal);
+    IrOp keep = build.block(IrBlockKind::Internal);
+    IrOp done = build.block(IrBlockKind::Internal);
+
+    IrOp tag = build.inst(IrCmd::LOAD_TAG, build.vmReg(rb));
+
+    // If the source is nil, use the fallback; otherwise preserve the source
+    build.inst(IrCmd::JUMP_EQ_TAG, tag, build.constTag(LUA_TNIL), fallback, keep);
+
+    build.beginBlock(keep);
+
+    IrOp lhs = build.inst(IrCmd::LOAD_TVALUE, build.vmReg(rb));
+    build.inst(IrCmd::STORE_TVALUE, build.vmReg(ra), lhs);
+    build.inst(IrCmd::JUMP, done);
+
+    build.beginBlock(fallback);
+
+    IrOp rhs = build.inst(IrCmd::LOAD_TVALUE, c);
+    build.inst(IrCmd::STORE_TVALUE, build.vmReg(ra), rhs);
+    build.inst(IrCmd::JUMP, done);
+
+    build.beginBlock(done);
+}
+
 void translateInstNewClosure(IrBuilder& build, const Instruction* pc, int pcpos)
 {
     CODEGEN_ASSERT(unsigned(LUAU_INSN_D(*pc)) < unsigned(build.function.proto->sizep));

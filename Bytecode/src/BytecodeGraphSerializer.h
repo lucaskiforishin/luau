@@ -489,6 +489,7 @@ struct BytecodeGraphSerializer
         case LOP_POW:
         case LOP_AND:
         case LOP_OR:
+        case LOP_COALESCE:
             bcb.emitABC(insn.op, getRegister(insnOp), getRegInput(insn, 0), getRegInput(insn, 1));
             break;
 
@@ -500,6 +501,7 @@ struct BytecodeGraphSerializer
         case LOP_POWK:
         case LOP_ANDK:
         case LOP_ORK:
+        case LOP_COALESCEK:
             bcb.emitABC(insn.op, getRegister(insnOp), getRegInput(insn, 0), getVmConstInputABC(insn, 1));
             break;
 
