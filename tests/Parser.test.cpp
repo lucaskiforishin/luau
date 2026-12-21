@@ -8360,4 +8360,22 @@ TEST_CASE_FIXTURE(Fixture, "parse_coalesce_assignment")
     CHECK(assign->var->is<AstExprIndexExpr>());
 }
 
+TEST_CASE_FIXTURE(Fixture, "parse_declaration_with_optional_type")
+{
+    ScopedFastFlag sff{FFlag::LuauExperimentalNilCoalescingSyntax, true};
+
+    AstStatBlock* block = parse("local a: number?= nil");
+
+    REQUIRE(block != nullptr);
+    REQUIRE_EQ(1, block->body.size);
+
+    AstStatLocal* local = block->body.data[0]->as<AstStatLocal>();
+    REQUIRE(local != nullptr);
+
+    REQUIRE_EQ(1, local->vars.size);
+    CHECK(local->vars.data[0]->annotation != nullptr);
+
+    REQUIRE_EQ(1, local->values.size);
+}
+
 TEST_SUITE_END();

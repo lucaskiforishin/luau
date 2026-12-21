@@ -486,6 +486,15 @@ AstStat* Parser::parseStat()
     if (lexer.current().type == ',' || lexer.current().type == '=')
         return parseAssignment(expr);
 
+    // we need a lookahead for `?=` compound assignment operator because of type annotations ending in `?` in local declarations
+    if (FFlag::LuauExperimentalNilCoalescingSyntax && lexer.current().type == '?')
+    {
+        Lexeme next = lexer.lookahead();
+
+        if (next.type == '=' && lexer.current().location.end == next.location.begin)
+            return parseCompoundAssignment(expr, AstExprBinary::Coalesce);
+    }
+
     // if the next token is a compound assignment operator, it's a compound assignment (these don't support multiple variables)
     if (std::optional<AstExprBinary::Op> op = parseCompoundOp(lexer.current()))
         return parseCompoundAssignment(expr, *op);
@@ -2603,7 +2612,7 @@ AstStat* Parser::parseExportValue(
     );
 }
 
-// var [`+=' | `-=' | `*=' | `/=' | `%=' | `^=' | `..='] exp
+// var [`+=' | `-=' | `*=' | `/=' | `%=' | `^=' | `..=' | `?=`] exp
 AstStat* Parser::parseCompoundAssignment(AstExpr* initial, AstExprBinary::Op op)
 {
     if (!isExprLValue(initial))
@@ -2615,6 +2624,9 @@ AstStat* Parser::parseCompoundAssignment(AstExpr* initial, AstExprBinary::Op op)
 
     Position opPosition = lexer.current().location.begin;
     nextLexeme();
+
+    if (op == AstExprBinary::Coalesce)
+        nextLexeme();
 
     AstExpr* value = parseExpr();
 
@@ -3919,8 +3931,6 @@ std::optional<AstExprBinary::Op> Parser::parseCompoundOp(const Lexeme& l)
         return AstExprBinary::Pow;
     else if (l.type == Lexeme::ConcatAssign)
         return AstExprBinary::Concat;
-    else if (l.type == Lexeme::CoalesceAssign && FFlag::LuauExperimentalNilCoalescingSyntax)
-        return AstExprBinary::Coalesce;
     else
         return std::nullopt;
 }

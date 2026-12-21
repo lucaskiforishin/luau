@@ -119,9 +119,6 @@ std::string Lexeme::toString() const
     case ConcatAssign:
         return "'..='";
 
-    case CoalesceAssign:
-        return "'?='";
-
     case RawString:
     case QuotedString:
         return data ? format("\"%.*s\"", length, data) : "string";
@@ -975,22 +972,13 @@ Lexeme Lexer::readNext()
             return Lexeme(Location(start, 1), ':');
     }
 
-    case '?':
-        consume();
-        if (peekch() == '=')
-        {
-            consume();
-            return Lexeme(Location(start, 2), Lexeme::CoalesceAssign);
-        }
-        else
-            return Lexeme(Location(start, 1), '?');
-
     case '(':
     case ')':
     case ']':
     case ';':
     case ',':
     case '#':
+    case '?':
     case '&':
     case '|':
     {

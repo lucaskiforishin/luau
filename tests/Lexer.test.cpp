@@ -427,4 +427,16 @@ TEST_CASE("lexer_determines_string_block_depth_2")
     CHECK_EQ(lexeme.getBlockDepth(), 2);
 }
 
+TEST_CASE("coalesce_assignment_tokens")
+{
+    const std::string testInput = "?=";
+    Luau::Allocator alloc;
+    AstNameTable table(alloc);
+    Lexer lexer(testInput.c_str(), testInput.size(), table);
+
+    CHECK_EQ(lexer.next().type, '?');
+    CHECK_EQ(lexer.next().type, '=');
+    CHECK_EQ(lexer.next().type, Lexeme::Eof);
+}
+
 TEST_SUITE_END();
